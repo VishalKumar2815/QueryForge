@@ -2,12 +2,9 @@ import logging
 import mimetypes
 import os
 import re
-import sys
 import uuid
 from pathlib import Path
 from urllib.parse import quote
-
-sys.path.append(str(Path(__file__).parent / "my_agent"))
 
 logging.basicConfig(level=logging.INFO)                # shows the "mcp-guard" tool-call logs
 
@@ -23,16 +20,15 @@ from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import FileResponse, Response
 
 from agents.agent import ask_agent
+import context_manager as cm
+from side_router import router as side_router
 from RAG.Doc_loader import DOC_LOADER
 from RAG.Embeddings import Embedder
 from RAG.Vector_store import VectorDB
-from side_router import router as side_router
+
 
 app = FastAPI()
-
-app.include_router(side_router)
-
-
+app.include_router(side_router)          # /side/ask, /side/handoffs, /side/context
 doc_loader = DOC_LOADER()
 embedder = Embedder()
 vectordb = VectorDB()
@@ -100,6 +96,7 @@ def resolve_download(turn: dict, answer: str):
         return _file_info(m.group(1))
     return None
 
+
 @app.get("/download/{token}")
 def download(token: str):
     """Serves a converted file by token. The only /download route in the app."""
@@ -117,12 +114,8 @@ def download(token: str):
 
 @app.get("/")
 def home():
-    html_path = Path(__file__).resolve().parent / "index.html"
+    return FileResponse(Path(__file__).parent / "index.html")
 
-    print("Serving HTML:", html_path)
-    print("Last modified:", html_path.stat().st_mtime)
-
-    return FileResponse(html_path)
 
 @app.post("/chat")
 async def chat(message: str = Form(""), session_id: str = Form(""), file: UploadFile | None = File(None)):
@@ -163,8 +156,9 @@ async def chat(message: str = Form(""), session_id: str = Form(""), file: Upload
             )
         else:
             message = (
-                f"A file '{safe_name}' was just uploaded. It could not be added to the knowledge base, "
-                f"but it can still be converted.\n\n{user_query}"
+                f"A file '{safe_name}' was just uploaded. File path: {path.resolve()}\n"
+                f"It is not in the knowledge base. Images can be analyzed (describe, read text, "
+                f"explain a chart); files can also be converted or compressed.\n\n{user_query}"
             )
 
     if session_id in last_file:
@@ -174,6 +168,11 @@ async def chat(message: str = Form(""), session_id: str = Form(""), file: Upload
             f"file path as input_path (copy it exactly, do not modify or re-derive it): "
             f"{last_file[session_id]}. Keep the original file name and change only the extension."
         )
+
+    # Only context the user approved in the side panel is shared with the main agent.
+    shared = cm.main_context_block(session_id, message)
+    if shared:
+        message += "\n\n" + shared
 
     # STEP 2: give the message to the agent (works with or without a file)
     turn = start_turn()                      # tool_guard fills this with every MCP call of this request
@@ -185,7 +184,8 @@ async def chat(message: str = Form(""), session_id: str = Form(""), file: Upload
 
     tools_used = [{"tool": c["tool"], "ok": c.get("ok"), "blocked": c.get("blocked")} for c in turn["calls"]]
     logging.getLogger("chat").info("tools=%s download=%s", [(t["tool"], t["ok"]) for t in tools_used], download_info)
-    return {"answer": answer, "session_id": session_id, "download": download_info, "tools_used": tools_used}
+    return {"answer": answer, "session_id": session_id, "download": download_info, "tools_used": tools_used,
+            "shared_context_used": shared.startswith("APPROVED SHARED CONTEXT")}
 
 
 if __name__ == "__main__":

@@ -29,6 +29,27 @@ button,input,textarea{font:inherit}button{cursor:pointer}
 @media(max-width:1100px){.app{grid-template-columns:205px minmax(360px,1fr) 320px}.topbar{padding:0 17px}.chat-scroll{padding-left:18px;padding-right:18px}}
 @media(max-width:850px){body{height:auto;min-height:100vh;overflow:auto}.app{height:auto;min-height:100vh;display:flex;flex-direction:column}.sidebar{display:none}.main{min-height:78vh}.side{min-height:65vh;border-left:0;border-top:1px solid var(--line)}.welcome{margin-top:5vh}.chat-scroll{min-height:55vh}.topbar{height:58px}.composer-area{padding:10px}.side-head{height:58px}}
 @media(max-width:500px){.suggestions{grid-template-columns:1fr}.welcome h1{font-size:21px}.chat-scroll{padding:20px 13px}.topbar{padding:0 13px}}
+
+.ctxbar{border-bottom:1px solid var(--line);background:#0f151c;flex-shrink:0}
+.ctx-toggle{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;background:transparent;border:0;color:#aeb9c8;padding:10px 17px;font-size:11px;text-align:left}
+.ctx-toggle:hover{background:#141c26}
+.ctx-badge{background:#18302f;color:#76decb;border-radius:20px;padding:1px 8px;font-weight:700;margin:0 3px 0 4px}
+.ctx-badge.warn{background:#3a3016;color:#ffd180}
+.ctx-body{padding:2px 12px 12px;display:grid;gap:8px;max-height:300px;overflow:auto}
+.ctx-body[hidden]{display:none}
+.ctx-empty{color:#748193;font-size:11px;line-height:1.55;padding:2px 5px}
+.ctx-card{border:1px solid #2a3643;background:#131b24;border-radius:10px;padding:9px 10px;font-size:11.5px;line-height:1.5}
+.ctx-card .st{font-size:9.5px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;margin-bottom:3px}
+.ctx-card .st.pending{color:#ffd180}.ctx-card .st.approved{color:#76decb}
+.ctx-card details{color:#8e9aaa;margin:5px 0 0}.ctx-card details div{margin-top:3px}
+.ctx-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ctx-actions button{border:1px solid #33414f;background:#1a2330;color:#dfe6ee;border-radius:7px;padding:3px 10px;font-size:11px}
+.ctx-actions button:hover{background:#243142}
+.ctx-actions button.ok{background:#1d6f63;border-color:#1d6f63;color:#fff}
+.ctx-actions button.bad{color:#ff8d91}
+.msg-note{margin-top:8px;padding:8px 10px;border-radius:9px;font-size:11px;line-height:1.5}
+.msg-note.esc{background:#3a3016;color:#ffd180}.msg-note.info{background:#18302f;color:#9fe3d3}
+.msg-note.dim{background:transparent;color:#748193;padding:4px 0 0;font-size:10.5px}
 </style>
 </head>
 <body>
@@ -69,6 +90,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}
 
   <aside class="side">
     <header class="side-head"><div class="side-title"><div class="side-icon">◈</div><div><strong>Side Agent</strong><small>Independent assistant · no history panel</small></div></div><span class="route-pill">SIDE ROUTE</span></header>
+    <div class="ctxbar"><button class="ctx-toggle" id="ctxToggle" aria-expanded="false"><span>Context<span class="ctx-badge" id="ctxShared">0</span>shared<span class="ctx-badge" id="ctxPending">0</span>pending</span><span id="ctxArrow">▾</span></button><div class="ctx-body" id="ctxBody" hidden></div></div>
     <section class="side-scroll" id="sideScroll">
       <div class="side-welcome" id="sideWelcome"><div class="side-icon">◈</div><strong>Ask the side agent</strong>Use this panel for a separate question or quick help. Its conversation stays independent from the main agent.</div>
       <div class="side-messages" id="sideMessages"></div>
@@ -111,6 +133,59 @@ button,input,textarea{font:inherit}button{cursor:pointer}
     const content=document.createElement("div");content.className="message-text";content.textContent=text;
     body.append(meta,content);row.append(avatar,body);root.append(row);return content;
   }
+
+  function noteAfter(el,cls,text){const n=document.createElement("div");n.className="msg-note "+cls;n.textContent=text;el.parentNode.append(n)}
+  async function ctxFetch(path,opts){const r=await fetch(path,opts);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof d.detail==="string"?d.detail:"Request failed ("+r.status+")");return d}
+  function openCtx(open){$("ctxBody").hidden=!open;$("ctxArrow").textContent=open?"▴":"▾";$("ctxToggle").setAttribute("aria-expanded",String(open))}
+  $("ctxToggle").onclick=()=>openCtx($("ctxBody").hidden);
+  async function refreshCtx(){
+    try{const d=await ctxFetch("/side/handoffs?session_id="+encodeURIComponent(sessionId));renderCtx(d.handoffs||[])}catch(e){/* side routes not reachable */}
+  }
+  function renderCtx(list){
+    const live=list.filter(h=>h.status==="pending"||h.status==="approved");
+    const approved=live.filter(h=>h.status==="approved"),pending=live.filter(h=>h.status==="pending");
+    $("ctxShared").textContent=approved.length;$("ctxPending").textContent=pending.length;
+    $("ctxPending").className="ctx-badge"+(pending.length?" warn":"");
+    const body=$("ctxBody");body.replaceChildren();
+    if(!live.length){const e=document.createElement("div");e.className="ctx-empty";e.textContent="Nothing proposed or shared yet. The side agent proposes a handoff only when something matters for a bigger task. Nothing reaches the main agent until you approve it.";body.append(e);return}
+    live.sort((a,b)=>a.status===b.status?b.created_at-a.created_at:(a.status==="pending"?-1:1));
+    for(const h of live)body.append(ctxCard(h));
+  }
+  function ctxCard(h){
+    const card=document.createElement("div");card.className="ctx-card";
+    const st=document.createElement("div");st.className="st "+h.status;st.textContent=h.status==="approved"?(h.pinned?"Shared with main agent · pinned":"Shared with main agent"):"Pending your approval";
+    const sum=document.createElement("div");sum.textContent=h.compact_summary;card.append(st,sum);
+    const parts=[["Facts",h.relevant_facts],["Decisions",h.decisions],["Open items",h.unresolved_items],["Sources",h.source_refs]].filter(p=>p[1]&&p[1].length);
+    if(parts.length){const d=document.createElement("details");const sm=document.createElement("summary");sm.textContent="Details";d.append(sm);parts.forEach(([t,arr])=>{const l=document.createElement("div");l.textContent=t+": "+arr.join("; ");d.append(l)});card.append(d)}
+    const act=document.createElement("div");act.className="ctx-actions";
+    const btn=(label,cls,fn)=>{const b=document.createElement("button");b.textContent=label;if(cls)b.className=cls;b.onclick=fn;act.append(b)};
+    if(h.status==="pending"){btn("Approve","ok",()=>reviewCtx(h.handoff_id,"approve"));btn("Pin","",()=>reviewCtx(h.handoff_id,"pin"));btn("Edit","",()=>editCtx(h));btn("Reject","bad",()=>reviewCtx(h.handoff_id,"reject"))}
+    else{if(!h.pinned)btn("Pin","",()=>reviewCtx(h.handoff_id,"pin"));btn("Edit","",()=>editCtx(h));btn("Remove","bad",()=>reviewCtx(h.handoff_id,"reject"))}
+    card.append(act);return card;
+  }
+  async function reviewCtx(id,action,edited){
+    const form=new FormData();form.append("session_id",sessionId);form.append("action",action);if(edited)form.append("edited_summary",edited);
+    try{await ctxFetch("/side/handoffs/"+encodeURIComponent(id)+"/review",{method:"POST",body:form});
+      notify(action==="reject"?"Removed. The main agent will no longer see it.":action==="edit"?"Summary updated.":"Shared with the main agent.")}
+    catch(err){notify(err.message)}
+    refreshCtx();
+  }
+  function editCtx(h){const t=prompt("Edit the summary the main agent will see:",h.compact_summary);if(t&&t.trim()&&t.trim()!==h.compact_summary)reviewCtx(h.handoff_id,"edit",t.trim())}
+
+  function shareBtn(el,question,answer){
+    const row=document.createElement("div");row.className="ctx-actions";
+    const b=document.createElement("button");b.textContent="Share with main agent";
+    b.onclick=async()=>{
+      const def=("User told the side agent: "+question+" | Side agent answered: "+answer).replace(/\s+/g," ").slice(0,600);
+      const text=prompt("This is what the main agent will be told. Edit it if you like:",def);
+      if(!text||!text.trim())return;
+      const form=new FormData();form.append("session_id",sessionId);form.append("summary",text.trim());
+      try{await ctxFetch("/side/share",{method:"POST",body:form});notify("Shared with the main agent.");b.textContent="Shared ✓";b.disabled=true}
+      catch(err){notify(err.message)}
+      refreshCtx();
+    };
+    row.append(b);el.parentNode.append(row);
+  }
   function setBusy(which,value){
     if(which==="main"){mainBusy=value;$("mainSend").disabled=value;$("mainSend").textContent=value?"Working…":"Send ↑"}
     else{sideBusy=value;$("sideSend").disabled=value;$("sideSend").textContent=value?"Working…":"Send ↗"}
@@ -134,7 +209,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}
       sessionId=data.session_id||sessionId;localStorage.setItem(SESSION_KEY,sessionId);$("sessionLabel").textContent="Session · "+sessionId.slice(0,8);
       pending.textContent=data.answer||"No answer returned.";
       if(data.download){const a=document.createElement("a");a.className="download";a.href=data.download.url;a.download=data.download.filename;a.textContent="⇩ Download "+data.download.filename;pending.parentElement.append(a)}
-      if(Array.isArray(data.tools_used)&&data.tools_used.length){const info=document.createElement("div");info.style.cssText="color:#8290a0;font-size:10px;margin-top:9px";info.textContent="Tools used: "+data.tools_used.map(x=>x.tool).join(", ");pending.parentElement.append(info)}
+      if(data.shared_context_used)noteAfter(pending,"dim","Used the approved shared context");if(Array.isArray(data.tools_used)&&data.tools_used.length){const info=document.createElement("div");info.style.cssText="color:#8290a0;font-size:10px;margin-top:9px";info.textContent="Tools used: "+data.tools_used.map(x=>x.tool).join(", ");pending.parentElement.append(info)}
     }catch(err){pending.textContent="Error: "+err.message;pending.style.color="var(--danger)"}
     finally{setBusy("main",false);scrollToEnd("mainScroll")}
   }
@@ -149,6 +224,15 @@ button,input,textarea{font:inherit}button{cursor:pointer}
       const data=await res.json().catch(()=>({}));
       if(!res.ok)throw new Error(data.detail||"Request failed ("+res.status+")");
       pending.textContent=typeof data==="string"?data:(data.answer??data.response??data.output??JSON.stringify(data,null,2));
+      if(data&&typeof data==="object"){
+        const labels={general:"General",lightweight_support:"Lightweight support",input_processing:"Input processing"};
+        const meta=[];if(data.scope_label)meta.push(labels[data.scope_label]||data.scope_label);if(data.condensed)meta.push("long input condensed");
+        if(meta.length)noteAfter(pending,"dim",meta.join(" · "));
+        shareBtn(pending,message,pending.textContent);
+        if(data.escalation)noteAfter(pending,"esc","This looks like a task for the main agent: "+data.escalation.reason);
+        if(data.handoff&&data.handoff.status==="pending"){noteAfter(pending,"info","Handoff proposed. Review it under Context above to share it with the main agent.");openCtx(true)}
+        refreshCtx();
+      }
     }catch(err){pending.textContent="Error: "+err.message;pending.style.color="var(--danger)"}
     finally{setBusy("side",false);scrollToEnd("sideScroll")}
   }
@@ -160,11 +244,11 @@ button,input,textarea{font:inherit}button{cursor:pointer}
   document.querySelectorAll(".suggestion").forEach(btn=>btn.onclick=()=>{$("mainInput").value=btn.dataset.prompt;resize($("mainInput"));$("mainInput").focus()});
   $("newChat").onclick=()=>{
     sessionId=makeId();localStorage.setItem(SESSION_KEY,sessionId);$("sessionLabel").textContent="Session · "+sessionId.slice(0,8);
-    mainMessages.innerHTML="";sideMessages.innerHTML="";$("mainWelcome").style.display="block";$("sideWelcome").style.display="block";
+    mainMessages.innerHTML="";sideMessages.innerHTML="";refreshCtx();$("mainWelcome").style.display="block";$("sideWelcome").style.display="block";
     $("mainInput").value="";$("sideInput").value="";selectedFile=null;$("fileInput").value="";$("fileName").textContent="";
     notify("New agent session started");
   };
-  renderHistory();
+  renderHistory();refreshCtx();
 })();
 </script>
 </body>
