@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 # Absolute path next to this file, so every process opens the same database.
-DB_PATH = os.environ.get("CONTEXT_DB") or str(Path(__file__).resolve().parent / "context.db")
+DB_PATH = os.environ.get("CONTEXT_DB") or "D:\Cursor files\GoogleADK\my_agent\DB\context.db"
 
 PENDING_TTL = 24 * 3600          # pending proposals expire after a day
 SESSION_TTL = 14 * 24 * 3600     # sessions untouched for two weeks are deleted

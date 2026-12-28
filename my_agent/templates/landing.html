@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090f1d">
+  <title>QUERYFORGE — Your workspace for intelligent work</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090f1d;
+      --surface: #101a2b;
+      --surface-2: #142238;
+      --line: rgba(173, 195, 226, .13);
+      --text: #f3f6fc;
+      --muted: #9aaac2;
+      --blue: #78a9ff;
+      --cyan: #68d9e8;
+      --purple: #a99aff;
+      --radius: 18px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 78% 7%, rgba(66, 103, 185, .17), transparent 34rem),
+        radial-gradient(ellipse at 4% 40%, rgba(58, 166, 190, .08), transparent 30rem),
+        var(--bg);
+      line-height: 1.6;
+    }
+    a { color: inherit; text-decoration: none; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    .shell { width: min(1160px, calc(100% - 48px)); margin: 0 auto; }
+    .nav-wrap {
+      position: sticky; top: 0; z-index: 20;
+      background: rgba(9, 15, 29, .78);
+      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(18px);
+    }
+    nav { height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+    .brand { display: inline-flex; align-items: center; gap: 11px; font-size: 19px; font-weight: 750; letter-spacing: -.5px; }
+    .brand-mark {
+      width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px;
+      background: linear-gradient(145deg, #80b4ff, #8d83ef);
+      color: #07101f; font-weight: 900; box-shadow: 0 7px 24px rgba(106, 144, 255, .22);
+    }
+    .nav-links { display: flex; align-items: center; gap: 30px; color: var(--muted); font-size: 14px; }
+    .nav-links a:hover, .text-link:hover { color: var(--text); }
+    .nav-actions { display: flex; align-items: center; gap: 12px; }
+    .btn {
+      min-height: 43px; display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+      padding: 0 18px; border: 1px solid transparent; border-radius: 11px;
+      font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; transition: .2s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-quiet { color: #d9e3f3; border-color: var(--line); background: rgba(255,255,255,.025); }
+    .btn-quiet:hover { background: rgba(255,255,255,.07); }
+    .btn-primary {
+      color: #07101e; background: linear-gradient(110deg, #8dbbff, #8b9dff);
+      box-shadow: 0 8px 26px rgba(105, 145, 255, .2);
+    }
+    .btn-primary:hover { box-shadow: 0 11px 30px rgba(105, 145, 255, .3); }
+    .hero { padding: 92px 0 84px; display: grid; grid-template-columns: 1.02fr .98fr; align-items: center; gap: 56px; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 9px; padding: 7px 12px;
+      border: 1px solid rgba(120,169,255,.22); border-radius: 999px;
+      background: rgba(91,139,220,.08); color: #b8d1ff; font-size: 12px; font-weight: 650;
+      letter-spacing: .08em; text-transform: uppercase;
+    }
+    .eyebrow-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+    h1 { max-width: 650px; margin: 22px 0 20px; font-size: clamp(42px, 5.2vw, 66px); line-height: 1.08; letter-spacing: -2.8px; }
+    .gradient-text { background: linear-gradient(100deg, #9bc4ff 8%, #9d9cff 58%, #73d9e5 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .hero-copy { max-width: 540px; color: var(--muted); font-size: 17px; line-height: 1.8; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+    .trust-line { display: flex; align-items: center; gap: 10px; margin-top: 25px; color: #8293ad; font-size: 12px; }
+    .trust-check { color: #79d9c5; font-size: 16px; }
+    .visual-stage { position: relative; min-width: 0; padding: 22px 0; }
+    .glow {
+      position: absolute; inset: 8% 2% 2%; z-index: -1; border-radius: 50%;
+      background: linear-gradient(135deg, rgba(80,130,235,.2), rgba(82,205,215,.1));
+      filter: blur(55px);
+    }
+    .workspace {
+      overflow: hidden; border: 1px solid rgba(171,195,230,.2); border-radius: 19px;
+      background: linear-gradient(145deg, rgba(19,31,51,.98), rgba(12,21,37,.98));
+      box-shadow: 0 30px 90px rgba(0,0,0,.38), 0 0 0 7px rgba(255,255,255,.018);
+      transform: perspective(1100px) rotateY(-5deg) rotateX(2deg);
+    }
+    .window-bar { height: 49px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--line); }
+    .window-dots { display: flex; gap: 6px; }
+    .window-dots i { width: 7px; height: 7px; border-radius: 50%; background: #52627b; }
+    .window-label { color: #8294af; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+    .window-status { color: #77d9bd; font-size: 10px; }
+    .workspace-body { display: grid; grid-template-columns: 42px 1fr; min-height: 350px; }
+    .mini-rail { padding: 15px 9px; border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 15px; }
+    .rail-icon { width: 23px; height: 23px; display: grid; place-items: center; border-radius: 7px; color: #8296b4; font-size: 11px; }
+    .rail-icon.active { color: #b9d4ff; background: rgba(111,157,245,.17); }
+    .chat-area { padding: 17px 17px 15px; min-width: 0; }
+    .chat-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 17px; }
+    .chat-heading strong { font-size: 12px; }
+    .chat-heading span { color: #7f91ad; font-size: 9px; }
+    .agent-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .agent-card { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.025); }
+    .agent-top { display: flex; align-items: center; gap: 7px; margin-bottom: 11px; font-size: 10px; font-weight: 700; }
+    .agent-symbol { width: 21px; height: 21px; display: grid; place-items: center; border-radius: 7px; color: #a9caff; background: rgba(112,158,246,.15); }
+    .agent-card.side .agent-symbol { color: #b8aaff; background: rgba(164,143,255,.15); }
+    .agent-pill { margin-left: auto; color: #7ed7c2; font-size: 8px; font-weight: 600; }
+    .bubble { padding: 9px 10px; margin: 7px 0; border-radius: 9px; background: #1b2a41; color: #b9c7db; font-size: 9px; line-height: 1.6; }
+    .bubble.user { margin-left: 18px; background: rgba(94,137,218,.17); color: #d6e4fb; }
+    .bubble.muted { color: #8496b0; background: rgba(255,255,255,.025); }
+    .composer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 13px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: #7588a4; font-size: 9px; }
+    .send { width: 23px; height: 23px; display: grid; place-items: center; border-radius: 7px; background: #83aaff; color: #091323; font-size: 12px; }
+    .floating-note {
+      position: absolute; right: -13px; bottom: 0; padding: 11px 14px; border: 1px solid rgba(126,217,196,.22);
+      border-radius: 12px; background: rgba(14,29,43,.94); box-shadow: 0 15px 40px rgba(0,0,0,.25);
+      color: #a7dccc; font-size: 11px;
+    }
+    .floating-note span { color: #7f91a8; margin-left: 5px; }
+    .section { padding: 74px 0; }
+    .section-heading { max-width: 650px; margin: 0 auto 38px; text-align: center; }
+    .section-kicker { color: #8fb6ff; font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+    h2 { margin: 11px 0 12px; font-size: clamp(28px, 3.5vw, 39px); line-height: 1.2; letter-spacing: -1.2px; }
+    .section-heading p { margin: 0; color: var(--muted); font-size: 15px; }
+    .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .feature {
+      padding: 23px; border: 1px solid var(--line); border-radius: var(--radius);
+      background: linear-gradient(145deg, rgba(20,34,56,.78), rgba(14,24,41,.72));
+    }
+    .feature-icon { width: 40px; height: 40px; display: grid; place-items: center; margin-bottom: 17px; border-radius: 12px; color: #a9caff; background: rgba(112,158,246,.13); font-size: 17px; }
+    .feature:nth-child(2) .feature-icon { color: #c0b2ff; background: rgba(164,143,255,.13); }
+    .feature:nth-child(3) .feature-icon { color: #8fe0d2; background: rgba(104,217,200,.12); }
+    .feature h3 { margin: 0 0 8px; font-size: 16px; }
+    .feature p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.75; }
+    .workflow {
+      display: grid; grid-template-columns: .9fr 1.1fr; align-items: center; gap: 55px;
+      padding: 34px; border: 1px solid var(--line); border-radius: 23px;
+      background: linear-gradient(120deg, rgba(20,34,56,.76), rgba(12,22,38,.8));
+    }
+    .workflow-copy p { color: var(--muted); font-size: 14px; line-height: 1.8; }
+    .workflow-list { display: grid; gap: 13px; margin-top: 22px; }
+    .workflow-item { display: flex; gap: 11px; align-items: flex-start; color: #c8d4e6; font-size: 13px; }
+    .workflow-item b { color: #8bdcca; font-weight: 500; }
+    .workflow-visual { display: grid; grid-template-columns: 1fr 30px 1fr; align-items: center; gap: 9px; }
+    .flow-node { min-height: 145px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 9px; padding: 15px; border: 1px solid var(--line); border-radius: 15px; background: rgba(255,255,255,.025); text-align: center; }
+    .flow-node .big-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: rgba(112,158,246,.15); color: #a9caff; font-size: 18px; }
+    .flow-node:nth-child(3) .big-icon { color: #c0b2ff; background: rgba(164,143,255,.15); }
+    .flow-node strong { font-size: 12px; }
+    .flow-node small { color: var(--muted); font-size: 10px; }
+    .flow-arrow { color: #829bc3; text-align: center; font-size: 20px; }
+    .cta { padding: 78px 0 88px; text-align: center; }
+    .cta-panel {
+      position: relative; overflow: hidden; padding: 53px 24px; border: 1px solid rgba(132,170,240,.2); border-radius: 23px;
+      background: radial-gradient(ellipse at 50% 0%, rgba(99,136,226,.2), transparent 65%), #111d31;
+    }
+    .cta-panel h2 { max-width: 620px; margin: 0 auto 13px; }
+    .cta-panel p { max-width: 520px; margin: 0 auto 25px; color: var(--muted); font-size: 14px; }
+    footer { padding: 24px 0; border-top: 1px solid var(--line); color: #7889a2; font-size: 12px; }
+    .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .footer-links { display: flex; gap: 20px; }
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; gap: 28px; padding-top: 70px; }
+      .hero-copy { max-width: 650px; }
+      .visual-stage { width: min(650px, 100%); margin: 0 auto; }
+      .workspace { transform: none; }
+      .workflow { grid-template-columns: 1fr; gap: 28px; }
+    }
+    @media (max-width: 650px) {
+      .shell { width: min(100% - 32px, 560px); }
+      nav { height: 66px; }
+      .nav-links { display: none; }
+      .nav-actions { gap: 8px; }
+      .nav-actions .btn { min-height: 39px; padding: 0 12px; font-size: 12px; }
+      .hero { padding: 58px 0 55px; }
+      h1 { letter-spacing: -1.8px; }
+      .hero-copy { font-size: 15px; }
+      .workspace-body { grid-template-columns: 32px 1fr; min-height: 320px; }
+      .mini-rail { padding-inline: 5px; }
+      .chat-area { padding: 13px 10px; }
+      .agent-grid { gap: 7px; }
+      .agent-card { padding: 9px; }
+      .agent-top { font-size: 9px; }
+      .bubble { padding: 8px; font-size: 8px; }
+      .floating-note { right: 4px; bottom: -15px; }
+      .section { padding: 56px 0; }
+      .feature-grid { grid-template-columns: 1fr; }
+      .workflow { padding: 22px; }
+      .workflow-visual { grid-template-columns: 1fr; }
+      .flow-arrow { transform: rotate(90deg); }
+      .flow-node { min-height: 105px; }
+      .footer-inner { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav-wrap">
+    <div class="shell">
+      <nav aria-label="Main navigation">
+        <a class="brand" href="/" aria-label="QUERYFORGE home">
+          <span class="brand-mark">O</span><span>QUERYFORGE</span>
+        </a>
+        <div class="nav-links">
+          <a href="#features">Features</a>
+          <a href="#workspace">Workspace</a>
+          <a href="#how-it-works">How it works</a>
+        </div>
+        <div class="nav-actions">
+          <a class="btn btn-quiet" href="/login">Log in</a>
+          <a class="btn btn-primary" href="/signup">Get started <span aria-hidden="true">→</span></a>
+        </div>
+      </nav>
+    </div>
+  </header>s
+
+  <main>
+    <section class="shell hero">
+      <div>
+        <div class="eyebrow"><span class="eyebrow-dot"></span> A smarter AI workspace</div>
+        <h1>One workspace.<br><span class="gradient-text">More ways to think.</span></h1>
+        <p class="hero-copy">
+          Bring your documents, tools, and AI workflows together. Work with a focused Main Agent
+          and a separate Side Agent in one clean, connected workspace.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="/signup">Create your account <span aria-hidden="true">→</span></a>
+          <a class="btn btn-quiet" href="#workspace">Explore the workspace</a>
+        </div>
+        <div class="trust-line"><span class="trust-check">✓</span> Document-aware workflows <span>·</span> Flexible AI assistance <span>·</span> One workspace</div>
+      </div>
+
+      <div class="visual-stage" aria-label="Illustration of the dual-agent workspace">
+        <div class="glow"></div>
+        <div class="workspace">
+          <div class="window-bar">
+            <div class="window-dots"><i></i><i></i><i></i></div>
+            <div class="window-label">AI workspace</div>
+            <div class="window-status">● Workspace ready</div>
+          </div>
+          <div class="workspace-body">
+            <aside class="mini-rail" aria-hidden="true">
+              <div class="rail-icon active">✧</div><div class="rail-icon">▤</div><div class="rail-icon">⌕</div><div class="rail-icon">⚙</div>
+            </aside>
+            <div class="chat-area">
+              <div class="chat-heading"><strong>Your workspace</strong><span>MAIN + SIDE AGENT</span></div>
+              <div class="agent-grid">
+                <div class="agent-card">
+                  <div class="agent-top"><span class="agent-symbol">✧</span> Main Agent <span class="agent-pill">Ready</span></div>
+                  <div class="bubble user">Summarize the uploaded project notes.</div>
+                  <div class="bubble">I’ll review the document and organize the key points, findings, and next steps.</div>
+                  <div class="bubble muted">Document context · Tools · RAG</div>
+                </div>
+                <div class="agent-card side">
+                  <div class="agent-top"><span class="agent-symbol">◈</span> Side Agent <span class="agent-pill">Ready</span></div>
+                  <div class="bubble user">Explain this error log.</div>
+                  <div class="bubble">Here’s what the error means and where I would start investigating.</div>
+                  <div class="bubble muted">Separate conversation space</div>
+                </div>
+              </div>
+              <div class="composer"><span>Ask your agents anything...</span><span class="send">↑</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="floating-note">✓ <strong>Two focused agents</strong><span>one workspace</span></div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="shell">
+        <div class="section-heading">
+          <div class="section-kicker">Built for real workflows</div>
+          <h2>Everything works together.</h2>
+          <p>A practical AI workspace designed to help you move from questions to useful work.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature">
+            <div class="feature-icon">✧</div>
+            <h3>Main Agent</h3>
+            <p>A central assistant for your primary tasks, document workflows, knowledge retrieval, and connected tools.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon">◈</div>
+            <h3>Side Agent</h3>
+            <p>A separate space for exploring ideas, understanding long logs, and handling supporting questions.</p>
+          </article>
+          <article class="feature">
+            <div class="feature-icon">▤</div>
+            <h3>Document workflows</h3>
+            <p>Bring supported files into your workflow for document-aware assistance and file operations.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="workspace">
+      <div class="shell">
+        <div class="workflow">
+          <div class="workflow-copy">
+            <div class="section-kicker">Your AI workspace</div>
+            <h2>Keep focused work and side questions in their own spaces.</h2>
+            <p>Use the Main Agent for your primary workflow. Bring in the Side Agent when you need a separate place to investigate, reason through an issue, or work with additional context.</p>
+            <div class="workflow-list">
+              <div class="workflow-item"><b>✓</b><span>Keep your main task in focus.</span></div>
+              <div class="workflow-item"><b>✓</b><span>Explore supporting questions separately.</span></div>
+              <div class="workflow-item"><b>✓</b><span>Share context intentionally when needed.</span></div>
+            </div>
+          </div>
+          <div class="workflow-visual" aria-label="Main Agent and Side Agent relationship">
+            <div class="flow-node"><span class="big-icon">✧</span><strong>Main Agent</strong><small>Primary tasks and tools</small></div>
+            <div class="flow-arrow">↔</div>
+            <div class="flow-node"><span class="big-icon">◈</span><strong>Side Agent</strong><small>Separate supporting space</small></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta">
+      <div class="shell">
+        <div class="cta-panel">
+          <div class="section-kicker">Get started</div>
+          <h2>A more organized way to work with AI.</h2>
+          <p>Create an account and bring your AI workflows into one focused workspace.</p>
+          <a class="btn btn-primary" href="/signup">Get started <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="shell footer-inner">
+      <a class="brand" href="/"><span class="brand-mark">O</span><span>QUERYFORGE</span></a>
+      <span>© <span id="year"></span> QUERYFORGE. All rights reserved.</span>
+      <div class="footer-links"><a href="/login">Log in</a><a href="/signup">Create account</a></div>
+    </div>
+  </footer>
+  <script>document.getElementById("year").textContent = new Date().getFullYear();</script>
+</body>
+</html>

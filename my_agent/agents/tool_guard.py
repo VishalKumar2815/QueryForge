@@ -21,7 +21,7 @@ from pathlib import Path
 logger = logging.getLogger("mcp-guard")
 
 BASE_DIR = Path(__file__).resolve().parent
-DOCS_DIR = BASE_DIR / "docs"                       # uploads live here (one sub-folder per chat)
+DOCS_DIR = "D:/Cursor files/GoogleADK/my_agent/docs"                     # uploads live here (one sub-folder per chat)
 CONVERTED_DB = BASE_DIR / "converted_files.db"     # shared with the MCP server process
 MAX_FILE_MB = 25
 

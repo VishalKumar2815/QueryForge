@@ -5,6 +5,7 @@ import re
 import uuid
 from pathlib import Path
 from urllib.parse import quote
+from fastapi.concurrency import asynccontextmanager
 
 logging.basicConfig(level=logging.INFO)                # shows the "mcp-guard" tool-call logs
 
@@ -18,22 +19,44 @@ except ImportError:                                   # same module, Flask-proje
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import FileResponse, Response
-
 from agents.agent import ask_agent
 import context_manager as cm
 from side_router import router as side_router
 from RAG.Doc_loader import DOC_LOADER
 from RAG.Embeddings import Embedder
 from RAG.Vector_store import VectorDB
+from pages import router as pages_router
+from Auth import router as auth_router
+from chat_history import router as chat_history_router
+from database import Base, engine
 
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    print("Application started")
+    yield
+    # Shutdown logic
+    print("Application shutting down")
+
+
+app = FastAPI(lifespan=lifespan)
+
+
 app.include_router(side_router)          # /side/ask, /side/handoffs, /side/context
+app.include_router(pages_router)
+app.include_router(auth_router)          # /login, /signup, /logout, /reset-password
+app.include_router(chat_history_router)   # /chat/history, /chat/new, etc.
+
+
 doc_loader = DOC_LOADER()
 embedder = Embedder()
 vectordb = VectorDB()
 
-DOCS_DIR.mkdir(exist_ok=True)
+
+DOCS_DIR = Path(DOCS_DIR).resolve()
+DOCS_DIR.mkdir(parents=True, exist_ok=True)
 
 # session_id -> path of the last uploaded file (so conversions get an exact input_path)
 last_file: dict[str, str] = {}
@@ -112,10 +135,6 @@ def download(token: str):
     )
 
 
-@app.get("/")
-def home():
-    return FileResponse(Path(__file__).parent / "index.html")
-
 
 @app.post("/chat")
 async def chat(message: str = Form(""), session_id: str = Form(""), file: UploadFile | None = File(None)):
@@ -162,11 +181,12 @@ async def chat(message: str = Form(""), session_id: str = Form(""), file: Upload
             )
 
     if session_id in last_file:
-        # Hint so the MCP tool gets the exact input path.
+        # Path hint for the tools, worded so it does not steer normal chat.
         message += (
-            f"\n\nIMPORTANT: If this is a file conversion request, you MUST use this exact "
-            f"file path as input_path (copy it exactly, do not modify or re-derive it): "
-            f"{last_file[session_id]}. Keep the original file name and change only the extension."
+            f"\n\n[Background note: the last uploaded file is at {last_file[session_id]}. "
+            f"Use this exact path only if the user asks to convert, compress or look at "
+            f"that file. Otherwise ignore this note. For conversions, keep the file name "
+            f"and change only the extension.]"
         )
 
     # Only context the user approved in the side panel is shared with the main agent.
@@ -178,6 +198,12 @@ async def chat(message: str = Form(""), session_id: str = Form(""), file: Upload
     turn = start_turn()                      # tool_guard fills this with every MCP call of this request
     result = await ask_agent(message, session_id)
     answer = result[0] if isinstance(result, tuple) else result   # works with either ask_agent version
+    # Safety net: drop reasoning that some models wrap in <think> tags
+    answer = re.sub(r"<think>.*?</think>", "", answer, flags=re.DOTALL).strip()
+
+    tagged = re.findall(r"<answer>(.*?)(?:</answer>|\Z)", answer, flags=re.DOTALL)
+    if tagged:
+        answer = tagged[-1].strip()
 
     # STEP 3: if the agent made a file with an MCP tool, send the download link
     download_info = resolve_download(turn, answer)

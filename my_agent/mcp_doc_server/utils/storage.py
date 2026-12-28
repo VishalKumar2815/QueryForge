@@ -10,7 +10,7 @@ from datetime import datetime
 # relative path means each process silently creates its own separate
 # SQLite file — the conversion tool stores a blob in one, Flask looks
 # for the token in the other, and every download 404s.
-DB_PATH = os.environ.get("CONVERTED_FILES_DB") or str(Path(__file__).resolve().parent / "converted_files.db")
+DB_PATH = os.environ.get("CONVERTED_FILES_DB") or "D:\Cursor files\GoogleADK\my_agent\DB\converted_files.db"
 _lock = threading.Lock()
 
 

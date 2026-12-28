@@ -98,7 +98,6 @@ side_agent = LlmAgent(
     model=LiteLlm(model=SIDE_MODEL),
     description="Independent assistant for general-purpose and lightweight queries.",
     instruction=SIDE_INSTRUCTION,
-    tools=[search_knowledge_base],
 )
 
 _sessions = InMemorySessionService()
