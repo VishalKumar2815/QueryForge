@@ -1,34 +1,16 @@
 """
-Hybrid search + reranking:
+Hybrid search + reranking on Neon Postgres:
 
-    Chroma (dense) ─┐
-                    ├─► RRF fusion ─► top `rerank_k` ─► cross-encoder ─► top `top_k`
-    BM25 (sparse) ──┘
-
-Requires:  pip install rank-bm25 fastembed
+    pgvector (dense) ──┐
+                       ├─► RRF fusion ─► cross-encoder ─► top `top_k`
+    full-text (sparse) ┘
 """
-import re
 from typing import List, Dict, Any, Optional
-
-try:
-    from rank_bm25 import BM25Okapi
-except ImportError:
-    BM25Okapi = None
 
 from fastembed.rerank.cross_encoder import TextCrossEncoder
 
 from RAG.Embeddings import Embedder
-try:
-       from RAG.Vector_store import VectorDB
-except Exception:
-       VectorStore = None
-
-
-_TOKEN_RE = re.compile(r"\w+", re.UNICODE)
-
-
-def tokenize(text: str) -> List[str]:
-    return _TOKEN_RE.findall(text.lower())
+from RAG.Vector_store import VectorDB
 
 
 class HybridRetriever:
@@ -39,14 +21,8 @@ class HybridRetriever:
         use_reranker: bool = True,
         reranker_model: str = "BAAI/bge-reranker-base",  # small/fast; try "BAAI/bge-reranker-base" for accuracy
     ):
-        self.vectorstore = VectorDB()
+        self.vectorstore = Vectordb or VectorDB()
         self.embedder = embedder or Embedder()
-
-        self._bm25: Optional[BM25Okapi] = None
-        self._ids: List[str] = []
-        self._docs: List[str] = []
-        self._metas: List[dict] = []
-        self._indexed_count = -1
 
         self.reranker = None
         if use_reranker:
@@ -56,45 +32,6 @@ class HybridRetriever:
             except Exception as E:
                 print("Reranker failed to load, continuing without it ❌")
                 print(E)
-
-    # ------------------------------------------------------------------ BM25
-    def _ensure_bm25(self):
-        """(Re)build BM25 from Chroma whenever the collection size changes."""
-        count = self.vectorstore.collection.count()
-        if count == self._indexed_count and self._bm25 is not None:
-            return
-
-        data = self.vectorstore.collection.get(include=["documents", "metadatas"])
-        self._ids = data["ids"]
-        self._docs = data["documents"]
-        self._metas = data["metadatas"]
-        self._bm25 = BM25Okapi([tokenize(d) for d in self._docs]) if self._docs else None
-        self._indexed_count = count
-
-    def _sparse_search(self, query: str, k: int) -> List[str]:
-        self._ensure_bm25()
-        if self._bm25 is None:
-            return []
-        scores = self._bm25.get_scores(tokenize(query))
-        ranked = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:k]
-        return [self._ids[i] for i in ranked if scores[i] > 0]
-
-    # ----------------------------------------------------------------- dense
-    def _dense_search(self, query, k):
-        q_emb = self.embedder.embed_text([query])[0]   # shape: (dim,)
-        res = self.vectorstore.collection.query(
-            query_embeddings=[q_emb.tolist()],
-            n_results=k,
-            include=["documents", "metadatas", "distances"],
-        )
-        
-        out = {}
-        if res["ids"] and res["ids"][0]:
-            for id_, doc, meta, dist in zip(
-                res["ids"][0], res["documents"][0], res["metadatas"][0], res["distances"][0]
-            ):
-                out[id_] = {"content": doc, "metadata": meta, "cosine_similarity": 1 - dist}
-        return out
 
     # ------------------------------------------------------------- reranking
     def _rerank(self, query: str, results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -114,6 +51,7 @@ class HybridRetriever:
     def retrieve(
         self,
         query: str,
+        user_id: int,
         top_k: int = 5,
         candidate_k: int = 20,
         rerank_k: int = 10,
@@ -122,52 +60,29 @@ class HybridRetriever:
         sparse_weight: float = 1.0,
         min_rerank_score: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
-        """
-        candidate_k      : hits each retriever contributes before fusion
-        rerank_k         : how many fused candidates go to the reranker
-        top_k            : final number of chunks returned
-        min_rerank_score : optional cutoff on the reranker's score (scale depends on
-                           the model, so inspect real scores before setting this)
-        """
-        dense = self._dense_search(query, candidate_k)
-        sparse_ids = self._sparse_search(query, candidate_k)
+        q_emb = self.embedder.embed_text([query])[0]
+        dense = self.vectorstore.dense_search(q_emb, user_id, candidate_k)
+        sparse = self.vectorstore.keyword_search(query, user_id, candidate_k)
 
-        fused: Dict[str, float] = {}
-        for rank, id_ in enumerate(dense.keys(), start=1):
-            fused[id_] = fused.get(id_, 0.0) + dense_weight / (rrf_k + rank)
-        for rank, id_ in enumerate(sparse_ids, start=1):
-            fused[id_] = fused.get(id_, 0.0) + sparse_weight / (rrf_k + rank)
+        found: Dict[int, Dict[str, Any]] = {}
+        for rows, weight, rank_key in ((dense, dense_weight, "dense_rank"),
+                                       (sparse, sparse_weight, "sparse_rank")):
+            for rank, row in enumerate(rows, start=1):
+                item = found.setdefault(row["id"], {
+                    "ids": row["id"], "content": row["content"], "metadata": row["metadata"],
+                    "hybrid_score": 0.0, "cosine_similarity": None,
+                    "dense_rank": None, "sparse_rank": None,
+                })
+                item["hybrid_score"] += weight / (rrf_k + rank)
+                item[rank_key] = rank
+                if rank_key == "dense_rank":
+                    item["cosine_similarity"] = float(row["score"])
 
-        by_id = {i: (d, m) for i, d, m in zip(self._ids, self._docs, self._metas)}
-        dense_rank = {i: r for r, i in enumerate(dense.keys(), start=1)}
-        sparse_rank = {i: r for r, i in enumerate(sparse_ids, start=1)}
-
-        # Stage 1: RRF -> rerank_k candidates (NOT top_k, the reranker needs a wider pool)
-        pool_size = max(rerank_k, top_k) if self.reranker else top_k
-        candidates = []
-        for id_, score in sorted(fused.items(), key=lambda x: x[1], reverse=True)[:pool_size]:
-            if id_ in dense:
-                content, meta = dense[id_]["content"], dense[id_]["metadata"]
-                cos = dense[id_]["cosine_similarity"]
-            else:
-                content, meta = by_id[id_]
-                cos = None
-            candidates.append({
-                "ids": id_,
-                "content": content,
-                "metadata": meta,
-                "hybrid_score": score,
-                "cosine_similarity": cos,
-                "dense_rank": dense_rank.get(id_),
-                "sparse_rank": sparse_rank.get(id_),
-            })
-
-        # Stage 2: cross-encoder rerank
+        pool = max(rerank_k, top_k) if self.reranker else top_k
+        candidates = sorted(found.values(), key=lambda r: r["hybrid_score"], reverse=True)[:pool]
         final = self._rerank(query, candidates)
 
         if min_rerank_score is not None:
             final = [r for r in final if r.get("rerank_score", float("inf")) >= min_rerank_score]
 
         return final[:top_k]
-
-

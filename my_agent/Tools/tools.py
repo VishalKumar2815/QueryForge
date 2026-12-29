@@ -1,16 +1,15 @@
-# from RAG.Retriever import DOCRetriever
+from google.adk.tools import ToolContext
+
 from RAG.hybrid_search import HybridRetriever
 
+retriever = HybridRetriever()
 
 
-# retriever = DOCRetriever()
-retriever = HybridRetriever(use_reranker=True, reranker_model="BAAI/bge-reranker-base")
-
-
-def search_knowledge_base(query: str) -> dict:
+def search_knowledge_base(query: str, tool_context: ToolContext) -> dict:
     """Search the user's uploaded documents. Use only for questions about them."""
 
-    hits = retriever.retrieve(query=query, top_k=5)
+    # user_id comes from the login session, never from the model
+    hits = retriever.retrieve(query=query, user_id=int(tool_context.user_id), top_k=5)
 
     if not hits:
         return {"status": "no_results", "results": []}

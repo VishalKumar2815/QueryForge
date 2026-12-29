@@ -17,7 +17,7 @@ try:
 except ImportError:                                   # same module, Flask-project location
     from mcp_doc_server.utils import storage
 
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends
 from fastapi.responses import FileResponse, Response
 from agents.agent import ask_agent
 import context_manager as cm
@@ -26,7 +26,7 @@ from RAG.Doc_loader import DOC_LOADER
 from RAG.Embeddings import Embedder
 from RAG.Vector_store import VectorDB
 from pages import router as pages_router
-from Auth import router as auth_router
+from Auth import router as auth_router, get_current_user, User
 from chat_history import router as chat_history_router
 from database import Base, engine
 
@@ -53,7 +53,6 @@ app.include_router(chat_history_router)   # /chat/history, /chat/new, etc.
 doc_loader = DOC_LOADER()
 embedder = Embedder()
 vectordb = VectorDB()
-
 
 DOCS_DIR = Path(DOCS_DIR).resolve()
 DOCS_DIR.mkdir(parents=True, exist_ok=True)
@@ -121,7 +120,7 @@ def resolve_download(turn: dict, answer: str):
 
 
 @app.get("/download/{token}")
-def download(token: str):
+def download(token: str, user: User = Depends(get_current_user)):
     """Serves a converted file by token. The only /download route in the app."""
     if not re.fullmatch(r"[0-9a-f]{32}", token):
         raise HTTPException(status_code=404, detail="File not found")
@@ -137,7 +136,8 @@ def download(token: str):
 
 
 @app.post("/chat")
-async def chat(message: str = Form(""), session_id: str = Form(""), file: UploadFile | None = File(None)):
+async def chat(message: str = Form(""), session_id: str = Form(""), file: UploadFile | None = File(None),
+               user: User = Depends(get_current_user)):
     session_id = re.sub(r"[^A-Za-z0-9_-]", "", session_id)[:64] or uuid.uuid4().hex   # new ID if empty
 
     # STEP 1: if a file came in, save it and add it to RAG
@@ -159,7 +159,7 @@ async def chat(message: str = Form(""), session_id: str = Form(""), file: Upload
         try:
             chunks = doc_loader.load_documents(str(path))
             embedded_chunks = embedder.embed_chunks(chunks)
-            vectordb.store_data(chunks, embedded_chunks)
+            vectordb.store_data(chunks, embedded_chunks, user.id)
             docs = doc_loader.documents
             text = docs if isinstance(docs, str) else "\n".join(getattr(d, "page_content", str(d)) for d in docs)
             text = text[:6000]
@@ -196,7 +196,7 @@ async def chat(message: str = Form(""), session_id: str = Form(""), file: Upload
 
     # STEP 2: give the message to the agent (works with or without a file)
     turn = start_turn()                      # tool_guard fills this with every MCP call of this request
-    result = await ask_agent(message, session_id)
+    result = await ask_agent(message, session_id, str(user.id))
     answer = result[0] if isinstance(result, tuple) else result   # works with either ask_agent version
     # Safety net: drop reasoning that some models wrap in <think> tags
     answer = re.sub(r"<think>.*?</think>", "", answer, flags=re.DOTALL).strip()

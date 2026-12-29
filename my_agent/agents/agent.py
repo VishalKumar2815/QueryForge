@@ -112,22 +112,21 @@ runner = Runner(agent=root_agent, app_name="rag_app", session_service=session_se
 
 
 
-async def ask_agent(message: str, session_id: str) -> str:
+async def ask_agent(message: str, session_id: str, user_id: str) -> str:
     session = await session_service.get_session(
-        app_name="rag_app", user_id="user", session_id=session_id
+        app_name="rag_app", user_id=user_id, session_id=session_id
     )
     if session is None:
         await session_service.create_session(
-            app_name="rag_app", user_id="user", session_id=session_id
+            app_name="rag_app", user_id=user_id, session_id=session_id
         )
 
     content = types.Content(role="user", parts=[types.Part(text=message)])
-    
+
     answer = ""
     async for event in runner.run_async(
-        user_id="user", session_id=session_id, new_message=content
+        user_id=user_id, session_id=session_id, new_message=content
     ):
-        # debug: agent ne kya bheja, terminal me dikhega (baad me hata dena)
         print("EVENT:", event.author, "| final:", event.is_final_response(),
               "| error:", getattr(event, "error_message", None))
 
@@ -136,10 +135,12 @@ async def ask_agent(message: str, session_id: str) -> str:
             return f"Agent error: {err}"
 
         if event.is_final_response() and event.content and event.content.parts:
-            answer = "".join(p.text for p in event.content.parts if p.text)
+            answer = "".join(
+                p.text for p in event.content.parts
+                if p.text and not getattr(p, "thought", False)
+            )
 
     return answer or "The agent returned no answer. Check the server terminal for errors."
-
 
 
 
