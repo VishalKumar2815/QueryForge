@@ -11,6 +11,9 @@ from google.adk.agents import Agent
 from pathlib import Path
 from agents.mcpagent import mcp_agent
 from agents.visionagent import vision_agent
+from Tools.url_reader import read_url
+from Tools.websearch import web_search
+
 
 
 
@@ -34,6 +37,8 @@ tool only when the request needs it:
 - search_knowledge_base: questions about the user's documents or knowledge base
 - mcp_agent: converting or compressing files
 - vision_agent: understanding uploaded images
+- read_url: reading a web page from a URL
+- web_search: searching the web for current information
 
 For "best" or "favourite" type questions, give a few good options with reasons
 instead of refusing. You have no live web access, so say when something may have
@@ -103,12 +108,12 @@ image shows unless vision_agent returned it.
 visible is fine.
 
 Keep answers concise and plain. Use short lists or tables only when they help."""),
-    tools=[search_knowledge_base, AgentTool(agent=mcp_agent),AgentTool(agent=vision_agent)],
+    tools=[search_knowledge_base,web_search,read_url, AgentTool(agent=mcp_agent),AgentTool(agent=vision_agent)],
 )
 
 
 session_service = InMemorySessionService()
-runner = Runner(agent=root_agent, app_name="rag_app", session_service=session_service)
+runner = Runner(agent=root_agent, app_name="rag_app", session_service=session_service,)
 
 
 

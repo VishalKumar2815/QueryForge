@@ -1,19 +1,21 @@
 """HTTP layer for the side agent. Keeps agent logic out of the route handlers.
 
 In main.py, the only line needed to expose it:
-    from agents.side_router import router as side_router
+    from side_router import router as side_router
     app.include_router(side_router)
 """
 import logging
 import re
 
 from fastapi import APIRouter, Form, HTTPException
+from fastapi.concurrency import run_in_threadpool
 import context_manager as cm
 from agents.side_agent import ask_side
+from context_compress import LONG_INPUT, compress
 
 logger = logging.getLogger("side")
 router = APIRouter(prefix="/side", tags=["side agent"])
-MAX_MESSAGE_CHARS = 20000
+MAX_MESSAGE_CHARS = 100000      # long pastes are compressed before the agent sees them
 
 
 def _sid(session_id: str) -> str:
@@ -30,7 +32,14 @@ async def ask(message: str = Form(""), session_id: str = Form(""), selected_cont
         raise HTTPException(413, f"Message is longer than {MAX_MESSAGE_CHARS} characters.")
     sid = _sid(session_id)
     try:
-        return await ask_side(sid, message, selected_context)
+        summary = None
+        if len(message) > LONG_INPUT:
+            # from here on only the summary is used; the raw paste is not passed on
+            message = summary = await run_in_threadpool(compress, message)
+        result = await ask_side(sid, message, selected_context)
+        if summary and isinstance(result, dict):
+            result["compressed"] = summary      # the UI shares this, not the raw paste
+        return result
     except Exception as e:  # noqa: BLE001
         logger.exception("Side agent route failed")
         raise HTTPException(500, f"Side agent failed: {e}")

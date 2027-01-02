@@ -83,13 +83,13 @@ button,input,textarea{font:inherit}button{cursor:pointer}
       <div class="composer">
         <textarea id="mainInput" rows="1" placeholder="Message the main agent…"></textarea>
         <div class="file-name" id="fileName"></div>
-        <div class="composer-actions"><label class="attach">＋ Attach file<input id="fileInput" type="file" accept=".pdf,.docx,.txt,.csv,.json,.html,.htm,.md,.markdown,.png,.jpg,.jpeg,.webp"></label><button class="send" id="mainSend">Send ↑</button></div>
+        <div class="composer-actions"><label class="attach">＋ Attach files<input id="fileInput" type="file" multiple accept=".pdf,.docx,.txt,.csv,.json,.html,.htm,.md,.markdown,.png,.jpg,.jpeg,.webp"></label><button class="send" id="mainSend">Send ↑</button></div>
       </div>
     </div>
   </main>
 
   <aside class="side">
-    <header class="side-head"><div class="side-title"><div class="side-icon">◈</div><div><strong>Side Agent</strong><small>Independent assistant · no history panel</small></div></div><span class="route-pill">SIDE ROUTE</span></header>
+    <header class="side-head"><div class="side-title"><div class="side-icon">◈</div><div><strong>Side Agent</strong><small>Independent assistant · no history panel</small></div></div><button class="route-pill" id="sideReset" title="Clear the side panel" style="background:transparent">↻ Reset</button></header>
     <div class="ctxbar"><button class="ctx-toggle" id="ctxToggle" aria-expanded="false"><span>Context<span class="ctx-badge" id="ctxShared">0</span>shared<span class="ctx-badge" id="ctxPending">0</span>pending</span><span id="ctxArrow">▾</span></button><div class="ctx-body" id="ctxBody" hidden></div></div>
     <section class="side-scroll" id="sideScroll">
       <div class="side-welcome" id="sideWelcome"><div class="side-icon">◈</div><strong>Ask the side agent</strong>Use this panel for a separate question or quick help. Its conversation stays independent from the main agent.</div>
@@ -108,7 +108,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}
   const makeId = () => (crypto.randomUUID ? crypto.randomUUID().replaceAll("-","") : String(Date.now()));
   let sessionId = localStorage.getItem(SESSION_KEY) || makeId();
   localStorage.setItem(SESSION_KEY,sessionId);
-  let selectedFile = null, mainBusy = false, sideBusy = false;
+  let selectedFiles = [], mainBusy = false, sideBusy = false;
   $("sessionLabel").textContent = "Session · " + sessionId.slice(0,8);
   const mainMessages=$("mainMessages"), sideMessages=$("sideMessages");
   
@@ -135,9 +135,8 @@ button,input,textarea{font:inherit}button{cursor:pointer}
       chatId=chat.id;localStorage.setItem(CHAT_KEY,chatId);setSession(chat.main_session_id);
       mainMessages.innerHTML="";sideMessages.innerHTML="";
       chat.main_messages.forEach(m=>addMessage(mainMessages,m.role,m.content));
-      chat.side_messages.forEach(m=>addMessage(sideMessages,m.role,m.content,true));
-      $("mainWelcome").style.display=chat.main_messages.length?"none":"block";
-      $("sideWelcome").style.display=chat.side_messages.length?"none":"block";
+            $("mainWelcome").style.display=chat.main_messages.length?"none":"block";
+      $("sideWelcome").style.display="block";
       scrollToEnd("mainScroll");scrollToEnd("sideScroll");refreshCtx();loadHistory();
     }catch(e){notify(e.message)}
   }
@@ -199,11 +198,11 @@ button,input,textarea{font:inherit}button{cursor:pointer}
   }
   function editCtx(h){const t=prompt("Edit the summary the main agent will see:",h.compact_summary);if(t&&t.trim()&&t.trim()!==h.compact_summary)reviewCtx(h.handoff_id,"edit",t.trim())}
 
-  function shareBtn(el,question,answer){
+  function shareBtn(el,question,answer,compressed){
     const row=document.createElement("div");row.className="ctx-actions";
     const b=document.createElement("button");b.textContent="Share with main agent";
     b.onclick=async()=>{
-      const def=("User told the side agent: "+question+" | Side agent answered: "+answer).replace(/\s+/g," ").slice(0,600);
+      const def=compressed||("User told the side agent: "+question+" | Side agent answered: "+answer).replace(/\s+/g," ").slice(0,600);
       const text=prompt("This is what the main agent will be told. Edit it if you like:",def);
       if(!text||!text.trim())return;
       const form=new FormData();form.append("session_id",sessionId);form.append("summary",text.trim());
@@ -217,22 +216,39 @@ button,input,textarea{font:inherit}button{cursor:pointer}
     if(which==="main"){mainBusy=value;$("mainSend").disabled=value;$("mainSend").textContent=value?"Working…":"Send ↑"}
     else{sideBusy=value;$("sideSend").disabled=value;$("sideSend").textContent=value?"Working…":"Send ↗"}
   }
-  $("fileInput").addEventListener("change",e=>{selectedFile=e.target.files[0]||null;$("fileName").textContent=selectedFile?"Attached: "+selectedFile.name:""});
+  function showFiles(){
+    const box=$("fileName");box.textContent="";
+    selectedFiles.forEach((f,i)=>{
+      const chip=document.createElement("button");chip.type="button";chip.textContent=f.name+"  ✕";chip.title="Remove";
+      chip.style.cssText="margin:0 6px 4px 0;background:#18302f;color:#8fd6c8;border:1px solid #28423f;border-radius:14px;padding:3px 9px;font-size:10px";
+      chip.onclick=()=>{selectedFiles.splice(i,1);showFiles()};
+      box.append(chip);
+    });
+  }
+  $("fileInput").addEventListener("change",e=>{
+    for(const f of e.target.files){
+      if(selectedFiles.some(x=>x.name.toLowerCase()===f.name.toLowerCase()))continue;
+      if(selectedFiles.length>=5){notify("You can attach up to 5 files.");break}
+      selectedFiles.push(f);
+    }
+    e.target.value="";   // so the same file can be picked again after removing it
+    showFiles();
+  });
   async function sendMain(raw){
-    const message=raw.trim();if(mainBusy||(!message&&!selectedFile))return;
+    const message=raw.trim();if(mainBusy||(!message&&!selectedFiles.length))return;
     $("mainWelcome").style.display="none";
     if(message)addMessage(mainMessages,"user",message);
-    if(selectedFile)addMessage(mainMessages,"user","Attached file: "+selectedFile.name);
+    if(selectedFiles.length)addMessage(mainMessages,"user","Attached: "+selectedFiles.map(f=>f.name).join(", "));
     
     const pending=addMessage(mainMessages,"assistant","Thinking…");
-    const file=selectedFile;
-    selectedFile=null;$("fileInput").value="";$("fileName").textContent="";
+    const files=selectedFiles;
+    selectedFiles=[];$("fileInput").value="";$("fileName").textContent="";
     setBusy("main",true);scrollToEnd("mainScroll");
     try{
       await ensureChat();const id=chatId;
       const form=new FormData();form.append("message",message);form.append("session_id",sessionId);
-      if(file)form.append("file",file);
-      await saveMsg(id,"main","user",message||"Attached file: "+file.name);
+      files.forEach(f=>form.append("files",f));
+      await saveMsg(id,"main","user",message||"Attached: "+files.map(f=>f.name).join(", "));
       const res=await fetch("/chat",{method:"POST",body:form});
       const data=await res.json().catch(()=>({}));
       if(!res.ok)throw new Error(data.detail||"Request failed ("+res.status+")");
@@ -246,24 +262,22 @@ button,input,textarea{font:inherit}button{cursor:pointer}
   }
   async function sendSide(raw){
     const message=raw.trim();if(sideBusy||!message)return;
-    $("sideWelcome").style.display="none";addMessage(sideMessages,"user",message,true);
+    $("sideWelcome").style.display="none";sideMessages.innerHTML="";addMessage(sideMessages,"user",message,true);
     const pending=addMessage(sideMessages,"assistant","Thinking…",true);
     
     setBusy("side",true);scrollToEnd("sideScroll");
     try{
-      await ensureChat();const id=chatId;
+      await ensureChat();
       const form=new FormData();form.append("message",message);form.append("session_id",sessionId);form.append("selected_context","");
-      await saveMsg(id,"side","user",message);
       const res=await fetch("/side/ask",{method:"POST",body:form});
       const data=await res.json().catch(()=>({}));
       if(!res.ok)throw new Error(data.detail||"Request failed ("+res.status+")");
       pending.textContent=typeof data==="string"?data:(data.answer??data.response??data.output??JSON.stringify(data,null,2));
-      await saveMsg(id,"side","assistant",pending.textContent);
       if(data&&typeof data==="object"){
         const labels={general:"General",lightweight_support:"Lightweight support",input_processing:"Input processing"};
         const meta=[];if(data.scope_label)meta.push(labels[data.scope_label]||data.scope_label);if(data.condensed)meta.push("long input condensed");
         if(meta.length)noteAfter(pending,"dim",meta.join(" · "));
-        shareBtn(pending,message,pending.textContent);
+        shareBtn(pending,message,pending.textContent,data.compressed);
         if(data.escalation)noteAfter(pending,"esc","This looks like a task for the main agent: "+data.escalation.reason);
         if(data.handoff&&data.handoff.status==="pending"){noteAfter(pending,"info","Handoff proposed. Review it under Context above to share it with the main agent.");openCtx(true)}
         refreshCtx();
@@ -271,6 +285,11 @@ button,input,textarea{font:inherit}button{cursor:pointer}
     }catch(err){pending.textContent="Error: "+err.message;pending.style.color="var(--danger)"}
     finally{setBusy("side",false);scrollToEnd("sideScroll")}
   }
+  $("sideReset").onclick=()=>{
+    if(sideBusy)return notify("Wait for the reply to finish.");
+    sideMessages.innerHTML="";$("sideInput").value="";resize($("sideInput"));
+    $("sideWelcome").style.display="block";
+  };
   $("mainSend").onclick=()=>{const v=$("mainInput").value;$("mainInput").value="";resize($("mainInput"));sendMain(v)};
   $("sideSend").onclick=()=>{const v=$("sideInput").value;$("sideInput").value="";resize($("sideInput"));sendSide(v)};
   $("mainInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("mainSend").click()}});
@@ -281,7 +300,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}
     if(mainBusy||sideBusy)return notify("Wait for the reply to finish.");
     chatId=null;localStorage.removeItem(CHAT_KEY);setSession(makeId());loadHistory();
     mainMessages.innerHTML="";sideMessages.innerHTML="";refreshCtx();$("mainWelcome").style.display="block";$("sideWelcome").style.display="block";
-    $("mainInput").value="";$("sideInput").value="";selectedFile=null;$("fileInput").value="";$("fileName").textContent="";
+    $("mainInput").value="";$("sideInput").value="";selectedFiles=[];$("fileInput").value="";$("fileName").textContent="";
     notify("New agent session started");
   };
   const last=localStorage.getItem(CHAT_KEY);
